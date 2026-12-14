@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <sstream>
 
 using namespace std;
 
@@ -27,8 +28,8 @@ struct token {
 
 };
 
-//function for converting inputed string to single chars such as hello becomes h e l l o 
 vector<string> tokenize(const string& str){
+
     vector<string> res;
     int i = 0;
     size_t pos=0;
@@ -53,12 +54,21 @@ vector<string> tokenize(const string& str){
                 i++;
             }
             res.push_back(numstr);
+            if (i < normal.length() && normal[i] == '(') {
+                res.push_back("*");
+            }
         }
 
         else {
-            string opStr(1, normal[i]); //can also be opStr{str[0]}
+            string opStr(1, normal[i]); //can also be opStr{str[i]}
             res.push_back(opStr);
             i++;
+            if (opStr == ")" && i < normal.length()
+            && (isdigit(static_cast<unsigned char>(normal[i])) 
+            || normal[i] == '.' || normal[i] == '(')){
+                 
+                res.push_back("*");
+            }
         }
     }
 
@@ -67,7 +77,6 @@ vector<string> tokenize(const string& str){
 }
 
 
-//add feature for exponentials (^,**), negation (~,- before any number or right after (), implicit multiplication around ()
 vector<token> convertor(const vector<string>& res){
     vector<token> structlist;
 
@@ -87,6 +96,18 @@ vector<token> convertor(const vector<string>& res){
             } else {
                 t.value = stoi(item); 
             }
+            structlist.push_back(t);
+            continue;
+        }
+
+        if(item.empty()){
+            throw runtime_error("empty operator");
+        }
+
+        if (item[0] == '-') {
+        bool isunary = structlist.empty() || structlist.back().kind == tokenkind::optr || structlist.back().kind == tokenkind::leftparen;
+        t.kind = tokenkind::optr;
+        t.value = isunary ? '~' : '-';
         }
 
         else if (static_cast<unsigned char>(item[0]) == '(')
@@ -130,28 +151,10 @@ const map<char, optrinfo> precedence = {
 {'*', {2, associate::left}},
 {'/', {2, associate::left}},
 {'%', {2, associate::left}},
-{'^', {3, associate::right}},
-{'~', {4, associate::right}}  // Internal symbol for unary minus (e.g., -5)
+{'^', {4, associate::right}},
+{'~', {3, associate::right}}  // Internal symbol for unary minus (e.g., -5)
 
 };
-
-// grouping two diff maps as one example
-// struct optrinfo {   
-//     int precedence;
-//     associate assoc;
-//     function<double(double, double)> apply; // Holds the math operation!
-// };
-
-// const map<char, optrinfo> operators = {
-//     {'+', {1, associate::left,  [](double a, double b) { return a + b; }}},
-//     {'-', {1, associate::left,  [](double a, double b) { return a - b; }}},
-//     {'*', {2, associate::left,  [](double a, double b) { return a * b; }}},
-//     {'/', {2, associate::left,  [](double a, double b) {
-//         if (b == 0.0) throw runtime_error("Division by zero.");
-//         return a / b;
-//     }}},
-//     {'^', {3, associate::right, [](double a, double b) { return pow(a, b); }}}
-// };
 
 
 vector<token> to_postfix(vector<token> structlist){
@@ -237,13 +240,15 @@ const map<char, function<double(double, double)>> operations = {
 {'*', [](double a, double b) { return a * b; }},
 {'/', [](double a, double b) { 
     if (b == 0.0) throw runtime_error("Division by zero.");
-    return a / b; 
-}},
+    return a / b; }},
+
 {'%', [](double a, double b) { 
     if (b == 0.0) throw runtime_error("Modulo by zero.");
-    return fmod(a, b); 
-}},
-{'^', [](double a, double b) { return pow(a, b); }}
+    return fmod(a, b); }},
+
+{'^', [](double a, double b) { return pow(a, b); }},
+
+{'~', [](double a, double) { return -a; }}
 };
 
 double evaluate(const vector<token>& postfix_list){
@@ -268,6 +273,12 @@ double evaluate(const vector<token>& postfix_list){
                 throw invalid_argument(" unknown operator");
             }
 
+            if (opr == '~'){
+                double a= expr.top(); expr.pop();
+                expr.push(f_opr->second(a,0.0));
+                continue;
+            }
+
             if (expr.size()<2){
                 throw runtime_error("invalid expression / missing operands");
             }
@@ -282,17 +293,69 @@ double evaluate(const vector<token>& postfix_list){
     if (expr.size()!=1){
         throw runtime_error("invalid expression / leftover operands");
     }
+    else {
+        return expr.top();
+    }
 }
 
-int main () {
-    
-    try{
-        string s="2+5.5+(8-7*5)";
-        vector<string> ss= tokenize(s);
-        vector<token> tokenss= convertor(ss);
+// helpers for printing stuff (ai gen slop)
+string kind_name(tokenkind k) {
+    switch (k) {
+    case tokenkind::number:     return "number";
+    case tokenkind::optr:       return "operator";
+    case tokenkind::leftparen:  return "leftparen";
+    case tokenkind::rightparen: return "rightparen";
     }
+    return "unknown";
+}
 
-    catch (const exception& e){
-        cerr<<"Expression error: "<<e.what()<<endl;
+string value_str(const token& t) {
+    return visit([](auto&& v) {
+        ostringstream os;
+        os << v;
+        return os.str();
+    }, 
+    t.value);
+}
+
+void print_tokens(const vector<token>& toks) {
+    for (const token& t: toks)
+        cout<<"  ["<< kind_name(t.kind)<<": "<<value_str(t)<<"]";
+    cout<<"\n";
+}
+
+int main() {
+    cout<<"Expression calculator (type 'exit' to quit)\n";
+    string input;
+
+    while (true) {
+        cout<< "\nEnter a valid equation: ";
+        if (!getline(cin,input) || input== "exit" || input== "quit") break;
+        if (input.empty()) continue;
+
+        try {
+            cout<<"input: "<<input<<"\n";
+
+            vector<string> pieces= tokenize(input);
+            cout<<"\n[1] tokenized:\n  ";
+            for (const string& p: pieces) cout<<"'"<<p<< "' ";
+            cout <<"\n";
+
+            vector<token> tokens = convertor(pieces);
+            cout<< "\n[2] converted (infix tokens):\n";
+            print_tokens(tokens);
+
+            vector<token> postfix = to_postfix(tokens);
+            cout<< "\n[3] postfix conversion:\n  ";
+            for (const token& t : postfix) cout << value_str(t) << " ";
+            cout<< "\n";
+
+            double result = evaluate(postfix);
+            cout<< "\n[4] final result: " << result << "\n";
+        }
+        catch (const exception& e) {
+            cerr<< "Expression error: " << e.what() << "\n";
+        }
     }
+    return 0;
 }
