@@ -173,44 +173,34 @@ vector<token> to_postfix(vector<token> structlist){
         }
 
         else if (item.kind == tokenkind::optr){
-            char currop= get<char>(item.value);
+    char currop = get<char>(item.value);
 
-            if ((currop == '/' || currop == '%') 
-                 && i + 1 < structlist.size() 
-                   && structlist[i + 1].kind == tokenkind::number) {
-                double nextVal = holds_alternative<int>(structlist[i + 1].value)
-                        ? static_cast<double>(get<int>(structlist[i + 1].value)) : get<double>(structlist[i + 1].value);
-                if (nextVal == 0.0) {
-                    throw runtime_error("Division by zero.");
-                }
-            }
+    if (precedence.find(currop) == precedence.end()){
+        throw invalid_argument(string("Unknown operator: ") + currop);
+    }
+
+    if (currop != '~'){
+        while (!loot.empty() && loot.top().kind == tokenkind::optr){
+            char topop = get<char>(loot.top().value);
+
+            const auto& currentinfo= precedence.at(currop);
+            const auto& topinfo= precedence.at(topop);
+
+            if (topinfo.precedence > currentinfo.precedence
+                || (topinfo.precedence == currentinfo.precedence
+                && currentinfo.assoc == associate::left)){
+                
+                postfix_list.push_back(loot.top());
+                loot.pop();
             
-            while (!loot.empty() && loot.top().kind == tokenkind::optr){
-                char topop= get<char>(loot.top().value);
-                
-                if (precedence.find(currop)==precedence.end()){
-                    throw invalid_argument("Unknown Operator");
-
-                }
-
-                const auto& currentinfo = precedence.at(currop);
-                const auto& topinfo= precedence.at(topop);
-
-                if (topinfo.precedence > currentinfo.precedence
-                    || (topinfo.precedence==currentinfo.precedence
-                         && currentinfo.assoc == associate::left)){
-
-                            postfix_list.push_back(loot.top());
-                            loot.pop();
-                         }
-                else {
-                    break; //stop poping cuz if condition false meaning precedence of top < curr
-                }
-                
-            } 
-            loot.push(item);
+            }
+            else {
+                break;
+            }
         }
-
+    }
+    loot.push(item);
+}
         else if (item.kind == tokenkind::rightparen){
             while (!loot.empty() && loot.top().kind != tokenkind::leftparen){
                 postfix_list.push_back(loot.top());
@@ -274,6 +264,7 @@ double evaluate(const vector<token>& postfix_list){
             }
 
             if (opr == '~'){
+                if (expr.empty()) throw runtime_error("missing operand ~");
                 double a= expr.top(); expr.pop();
                 expr.push(f_opr->second(a,0.0));
                 continue;
@@ -325,7 +316,7 @@ void print_tokens(const vector<token>& toks) {
 }
 
 int main() {
-    cout<<"Expression calculator (type 'exit' to quit)\n";
+    cout<<"'simple'-calculator (type 'exit' to quit)\n";
     string input;
 
     while (true) {
