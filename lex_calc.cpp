@@ -10,6 +10,7 @@
 #include <cmath>
 #include <functional>
 #include <sstream>
+#include <iomanip>
 
 using namespace std;
 
@@ -24,7 +25,7 @@ enum class tokenkind {
 
 struct token {
     tokenkind kind; //stores the kind of token 
-    variant<int, double, char> value; //stores the value 
+    variant<double, char> value; //stores the value 
 
 };
 
@@ -54,25 +55,41 @@ vector<string> tokenize(const string& str){
                 i++;
             }
             res.push_back(numstr);
-            if (i < normal.length() && normal[i] == '(') {
-                res.push_back("*");
-            }
+
         }
 
         else {
             string opStr(1, normal[i]); //can also be opStr{str[i]}
             res.push_back(opStr);
             i++;
-            if (opStr == ")" && i < normal.length()
-            && (isdigit(static_cast<unsigned char>(normal[i])) 
-            || normal[i] == '.' || normal[i] == '(')){
-                 
-                res.push_back("*");
+            
+        }
+    }
+
+    vector<string> final = {};
+    for (size_t i=0;i<res.size();++i){
+        const string& tkn = res[i];
+        final.push_back(tkn);
+
+        if (i+1<res.size()){
+            const string& next= res[i+1];
+            
+            if ((isdigit(static_cast<unsigned char>(tkn[0])) 
+               || tkn[0] =='.' && tkn.size()>1 && isdigit(static_cast<unsigned char>(tkn[1]))) 
+               && next[0]=='(' ){
+                final.push_back("*");
+            }
+
+            else if (tkn[0] == ')' 
+            && (isdigit(static_cast<unsigned char>(next[0])) 
+            || next[0]=='(' 
+            || (next[0]=='.' && next.size() > 1 && isdigit(static_cast<unsigned char>(next[1]))))) {
+                final.push_back("*");
             }
         }
     }
 
-    return res;
+    return final;
 
 }
 
@@ -90,12 +107,11 @@ vector<token> convertor(const vector<string>& res){
             }
 
             t.kind = tokenkind::number;
-            // Check if the number string contains a decimal point '.'
-            if (dotCount == 1) {
-                t.value = stod(item); 
-            } else {
-                t.value = stoi(item); 
-            }
+            // store all numbers as double as int caps out as 2.7 something billion.
+            // causig 3000000000+1 to break the calc or 1000000*100000.
+
+            t.value = stod(item); 
+           
             structlist.push_back(t);
             continue;
         }
@@ -247,12 +263,8 @@ double evaluate(const vector<token>& postfix_list){
     for (size_t i=0; i< postfix_list.size();++i){
         const token& item = postfix_list[i];
         if (item.kind == tokenkind::number){
-            if (holds_alternative<int>(item.value)){
-                expr.push(static_cast<double>(get<int>(item.value)));
-            }
-            else{
-                expr.push(get<double>(item.value));
-            }
+            expr.push(get<double>(item.value));
+            
         }
 
         else if (item.kind == tokenkind::optr){
@@ -289,7 +301,7 @@ double evaluate(const vector<token>& postfix_list){
     }
 }
 
-// helpers for printing stuff (ai gen slop)
+// helpers for printing stuff (ai generated)
 string kind_name(tokenkind k) {
     switch (k) {
     case tokenkind::number:     return "number";
@@ -303,7 +315,7 @@ string kind_name(tokenkind k) {
 string value_str(const token& t) {
     return visit([](auto&& v) {
         ostringstream os;
-        os << v;
+        os << setprecision(15) << v;
         return os.str();
     }, 
     t.value);
@@ -342,7 +354,7 @@ int main() {
             cout<< "\n";
 
             double result = evaluate(postfix);
-            cout<< "\n[4] final result: " << result << "\n";
+            cout<< "\n[4] final result: " << setprecision(15) << result << "\n";
         }
         catch (const exception& e) {
             cerr<< "Expression error: " << e.what() << "\n";
